@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>BRM Packer</title>
+<script src="https://unpkg.com/@ericblade/quagga2@1.8.4/dist/quagga.min.js"></script>
+<style>
+:root{
+  --bg:#0a0a0f;--bg2:#111118;--bg3:#18181f;--bg4:#1e1e28;
+  --border:#2a2a38;--border2:#333344;
+  --text:#f0f0f5;--text2:#9898b0;--text3:#5a5a70;
+  --accent:#7c6ef5;--accent2:#a594f9;--accent-glow:rgba(124,110,245,.18);
+  --green:#2dd4a0;--green-dim:rgba(45,212,160,.12);
+  --amber:#f5a623;--amber-dim:rgba(245,166,35,.12);
+  --red:#f55a5a;--red-dim:rgba(245,90,90,.12);
+  --blue:#5a9cf5;--blue-dim:rgba(90,156,245,.12);
+  --r:12px;--r2:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+.topbar{background:var(--bg2);border-bottom:1px solid var(--border);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-name{font-weight:700;font-size:17px;letter-spacing:-.3px}
+.brand-sub{font-size:10px;color:var(--text3);letter-spacing:.06em}
+.content{padding:14px 14px 80px}
+
+/* SCREENS */
+.screen{display:none}.screen.active{display:block}
+
+/* ANTRIAN LIST */
+.antrian-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;margin-bottom:10px;position:relative;overflow:hidden;active:scale(.98)}
+.antrian-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--amber)}
+.antrian-card.done::before{background:var(--green)}
+.antrian-id{font-family:'DM Mono',monospace;font-size:10px;color:var(--text3)}
+.antrian-resi{font-size:15px;font-weight:600;color:var(--text);margin:3px 0}
+.antrian-meta{font-size:12px;color:var(--text2)}
+.antrian-items{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.antrian-item-chip{font-size:11px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 8px;font-family:'DM Mono',monospace;color:var(--text2)}
+.btn-pack{width:100%;padding:12px;border-radius:var(--r2);font-size:14px;font-weight:600;cursor:pointer;border:none;background:var(--accent);color:#fff;margin-top:10px;transition:all .15s}
+.btn-pack:active{transform:scale(.97);background:var(--accent2)}
+.btn-pack.done{background:var(--green-dim);color:var(--green);border:1px solid rgba(45,212,160,.3)}
+.empty-state{text-align:center;padding:60px 20px;color:var(--text3)}
+.empty-icon{font-size:48px;margin-bottom:12px}
+.empty-text{font-size:14px;line-height:1.6}
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font-size:10px;font-weight:600}
+.badge-amber{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(245,166,35,.2)}
+.badge-green{background:var(--green-dim);color:var(--green);border:1px solid rgba(45,212,160,.2)}
+
+/* PACK SCREEN */
+.pack-header{background:var(--bg2);border-bottom:1px solid var(--border);padding:12px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:57px;z-index:40}
+.back-btn{width:34px;height:34px;border-radius:50%;background:var(--bg3);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;flex-shrink:0}
+.pack-title-wrap .pack-resi{font-size:14px;font-weight:600}
+.pack-title-wrap .pack-sub{font-size:11px;color:var(--text3);margin-top:1px}
+
+/* ITEM CARDS */
+.item-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;margin:0 0 10px;position:relative;transition:all .25s}
+.item-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--border);border-radius:4px 0 0 4px;transition:background .25s}
+.item-card.scanned::before{background:var(--amber)}
+.item-card.done::before{background:var(--green)}
+.item-card.done{border-color:rgba(45,212,160,.3);background:rgba(45,212,160,.04)}
+.item-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.item-sku{font-family:'DM Mono',monospace;font-size:11px;color:var(--accent2)}
+.item-name{font-size:14px;font-weight:600;color:var(--text);margin:2px 0 4px}
+.item-barcode{font-size:11px;color:var(--text3);font-family:'DM Mono',monospace}
+.item-qty-wrap{text-align:right;flex-shrink:0}
+.item-qty-num{font-size:28px;font-weight:700;line-height:1;font-family:'DM Mono',monospace}
+.item-qty-num.amber{color:var(--amber)}
+.item-qty-num.green{color:var(--green)}
+.item-qty-target{font-size:11px;color:var(--text3)}
+.item-progress{height:5px;background:var(--border);border-radius:3px;overflow:hidden;margin-top:8px}
+.item-progress-fill{height:100%;border-radius:3px;background:var(--amber);transition:width .3s}
+.item-progress-fill.green{background:var(--green)}
+.item-done-label{display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-size:12px;color:var(--green);font-weight:600}
+
+/* CAMERA */
+.cam-section{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-bottom:12px}
+.cam-box{position:relative;width:100%;aspect-ratio:4/3;background:#000;max-height:260px;overflow:hidden}
+.cam-video{width:100%;height:100%;object-fit:cover;display:block}
+.cam-finder-wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.cam-finder{width:55%;aspect-ratio:1;position:relative;border:2px solid rgba(255,255,255,.5);border-radius:8px;box-shadow:0 0 0 9999px rgba(0,0,0,.5)}
+.cam-corner{position:absolute;width:20px;height:20px;border-color:var(--green);border-style:solid}
+.cam-corner.tl{top:-2px;left:-2px;border-width:3px 0 0 3px;border-radius:5px 0 0 0}
+.cam-corner.tr{top:-2px;right:-2px;border-width:3px 3px 0 0;border-radius:0 5px 0 0}
+.cam-corner.bl{bottom:-2px;left:-2px;border-width:0 0 3px 3px;border-radius:0 0 0 5px}
+.cam-corner.br{bottom:-2px;right:-2px;border-width:0 3px 3px 0;border-radius:0 0 5px 0}
+.cam-line{position:absolute;left:5%;right:5%;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);animation:scan 1.8s ease-in-out infinite}
+@keyframes scan{0%{top:8%}50%{top:86%}100%{top:8%}}
+.cam-status{padding:10px 14px;font-size:12px;font-family:'DM Mono',monospace;text-align:center;color:var(--text2);min-height:38px}
+.cam-status.ok{color:var(--green)}
+.cam-status.err{color:var(--red)}
+.cam-btn-row{padding:10px 14px 14px;display:flex;gap:8px}
+.cam-btn{flex:1;padding:11px;border-radius:var(--r2);font-size:13px;font-weight:600;cursor:pointer;border:none;transition:all .15s}
+.cam-btn.start{background:var(--accent);color:#fff}
+.cam-btn.stop{background:var(--red-dim);color:var(--red);border:1px solid rgba(245,90,90,.3)}
+.cam-btn:active{transform:scale(.96)}
+
+/* MANUAL INPUT */
+.manual-section{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.manual-label{font-size:11px;color:var(--text3);font-family:'DM Mono',monospace;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.manual-input{width:100%;padding:11px 14px;font-size:15px;border:2px solid var(--border2);border-radius:var(--r2);background:var(--bg3);color:var(--text);font-family:'DM Mono',monospace;outline:none;transition:border-color .15s}
+.manual-input:focus{border-color:var(--accent)}
+.manual-input.ok{border-color:var(--green)}
+.manual-input.err{border-color:var(--red);animation:shake .3s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%,75%{transform:translateX(-5px)}50%{transform:translateX(5px)}}
+
+/* ALERT */
+.pack-alert{padding:11px 14px;border-radius:var(--r2);font-size:13px;margin-bottom:10px;display:none;align-items:center;gap:8px}
+.pack-alert.show{display:flex}
+.pack-alert.danger{background:var(--red-dim);color:var(--red);border:1px solid rgba(245,90,90,.25)}
+.pack-alert.warn{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(245,166,35,.25)}
+.pack-alert.success{background:var(--green-dim);color:var(--green);border:1px solid rgba(45,212,160,.25)}
+
+/* DONE SCREEN */
+.done-screen{text-align:center;padding:40px 20px}
+.done-icon{font-size:64px;margin-bottom:16px;animation:pop .4s ease-out}
+@keyframes pop{0%{transform:scale(.5);opacity:0}70%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}
+.done-title{font-size:22px;font-weight:700;color:var(--green);margin-bottom:8px}
+.done-sub{font-size:14px;color:var(--text2);margin-bottom:28px}
+.btn-back{padding:13px 28px;border-radius:var(--r2);font-size:14px;font-weight:600;cursor:pointer;border:none;background:var(--accent);color:#fff;transition:all .15s}
+.btn-back:active{transform:scale(.96)}
+
+/* BOTTOM CONFIRM */
+.bottom-bar{position:fixed;bottom:0;left:0;right:0;padding:12px 14px;background:var(--bg2);border-top:1px solid var(--border);z-index:50}
+.btn-confirm{width:100%;padding:14px;border-radius:var(--r2);font-size:15px;font-weight:700;cursor:pointer;border:none;background:var(--green);color:#000;transition:all .15s;letter-spacing:.02em}
+.btn-confirm:disabled{opacity:.35;cursor:not-allowed}
+.btn-confirm:not(:disabled):active{transform:scale(.97)}
+
+/* PACKER NAME */
+.packer-bar{background:var(--bg3);border-bottom:1px solid var(--border);padding:8px 16px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text3)}
+.packer-bar input{flex:1;background:transparent;border:none;outline:none;font-size:12px;color:var(--text);font-family:inherit}
+
+/* REFRESH */
+.refresh-btn{width:36px;height:36px;border-radius:50%;background:var(--bg3);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;transition:transform .3s}
+.refresh-btn:active{transform:rotate(180deg)}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div>
+      <div class="brand-name">BRM Packer</div>
+      <div class="brand-sub">Verifikasi Packing</div>
+    </div>
+  </div>
+  <div id="refresh-btn" class="refresh-btn" onclick="loadAntrian()">↻</div>
+</div>
+
+<div class="packer-bar">
+  <span>👤 Nama Packer:</span>
+  <input type="text" id="packer-name" placeholder="Ketik nama Anda..." oninput="savePacker()">
+</div>
+
+<!-- SCREEN: LIST -->
+<div class="screen active" id="screen-list">
+  <div class="content">
+    <div id="antrian-stats" style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"></div>
+    <div style="position:relative;margin-bottom:10px">
+      <input type="text" id="search-input" placeholder="🔍 Cari resi, SKU, ekspedisi, gudang..." 
+        oninput="filterAntrian()"
+        style="width:100%;padding:11px 14px;border-radius:var(--r2);border:2px solid var(--border2);background:var(--bg3);color:var(--text);font-size:14px;outline:none;font-family:inherit;transition:border-color .15s"
+        onfocus="this.style.borderColor='var(--accent)'" onblur="this.style.borderColor='var(--border2)'">
+    </div>
+    <div id="sort-bar" style="display:none;gap:8px;margin-bottom:10px;flex-wrap:wrap"></div>
+    <div id="antrian-list"></div>
+  </div>
+</div>
+
+<!-- SCREEN: PACK -->
+<div class="screen" id="screen-pack">
+  <div class="pack-header">
+    <div class="back-btn" onclick="backToList()">←</div>
+    <div class="pack-title-wrap">
+      <div class="pack-resi" id="pack-resi-title">—</div>
+      <div class="pack-sub" id="pack-sub-title">—</div>
+    </div>
+  </div>
+  <div class="content" id="pack-content"></div>
+  <div class="bottom-bar">
+    <button class="btn-confirm" id="btn-confirm" disabled onclick="selesaiPack()">✓ Selesai — Konfirmasi</button>
+  </div>
+</div>
+
+<!-- SCREEN: DONE -->
+<div class="screen" id="screen-done">
+  <div class="content">
+    <div class="done-screen">
+      <div class="done-icon">🎉</div>
+      <div class="done-title">Packing Selesai!</div>
+      <div class="done-sub" id="done-sub">Pesanan berhasil diverifikasi.</div>
+      <button class="btn-back" onclick="backToList()">← Kembali ke Antrian</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ─────────────────────────────────────────────
+let currentPkg=null;
+let packItems=[];
+let cameraActive=false;
+let codeReader=null;
+let camStream=null;
+let lastScan='';let lastScanTime=0;
+let apiUrl='';
+let masterData={};
+let selesaiIds=[];
+let allMenunggu=[];
+
+// ── INIT ──────────────────────────────────────────────
+window.addEventListener('load',()=>{
+  // Reset selesai IDs kalau hari baru
+  const lastDay=localStorage.getItem('brm_last_day');
+  const todayD=new Date().toISOString().split('T')[0];
+  if(lastDay!==todayD){localStorage.removeItem('brm_selesai_ids');localStorage.setItem('brm_last_day',todayD);}
+
+  const savedName=localStorage.getItem('brm_packer_name');
+  if(savedName)document.getElementById('packer-name').value=savedName;
+  const savedUrl=localStorage.getItem('brm_api_url');
+  if(savedUrl){apiUrl=savedUrl;loadAntrian();}
+  else showUrlPrompt();
+  selesaiIds=JSON.parse(localStorage.getItem('brm_selesai_ids')||'[]');
+});
+
+function savePacker(){localStorage.setItem('brm_packer_name',document.getElementById('packer-name').value);}
+function getPackerName(){return document.getElementById('packer-name').value.trim()||'Packer';}
+
+function showUrlPrompt(){
+  const el=document.getElementById('antrian-list');
+  el.innerHTML=`<div class="empty-state">
+    <div class="empty-icon">🔗</div>
+    <div class="empty-text" style="margin-bottom:16px">Masukkan URL Google Apps Script<br>untuk menghubungkan ke data admin</div>
+    <input type="text" id="url-input" placeholder="https://script.google.com/macros/s/..." 
+      style="width:100%;padding:12px;border-radius:8px;border:2px solid var(--border2);background:var(--bg3);color:var(--text);font-size:13px;outline:none;margin-bottom:10px">
+    <button class="btn-pack" onclick="saveUrl()" style="background:var(--accent)">Hubungkan</button>
+  </div>`;
+}
+
+async function saveUrl(){
+  const val=document.getElementById('url-input')?.value.trim();
+  if(!val)return;
+  // Test connection
+  const el=document.getElementById('antrian-list');
+  el.innerHTML=`<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">Menghubungkan...</div></div>`;
+  try{
+    const r=await fetch(val+'?action=ping');
+    const d=await r.json();
+    if(d.status==='ok'){
+      apiUrl=val;
+      localStorage.setItem('brm_api_url',val);
+      loadAntrian();
+    } else {
+      throw new Error(d.message||'Gagal');
+    }
+  } catch(e){
+    el.innerHTML=`<div class="empty-state"><div class="empty-icon">❌</div><div class="empty-text">Gagal terhubung: ${e.message}<br><br><button class="btn-pack" onclick="showUrlPrompt()" style="background:var(--red-dim);color:var(--red);border:1px solid var(--red)">Coba Lagi</button></div></div>`;
+  }
+}
+
+// ── ANTRIAN — ambil dari DB Keluar hari ini ───────────
+async function loadAntrian(){
+  const el=document.getElementById('antrian-list');
+  const stats=document.getElementById('antrian-stats');
+  el.innerHTML=`<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">Memuat data dari server...</div></div>`;
+
+  try{
+    // Ambil semua data dari Sheets
+    const r=await fetch(apiUrl+'?action=getAll');
+    const d=await r.json();
+
+    // Simpan master SKU untuk barcode lookup
+    masterData={};
+    if(d.master){
+      d.master.forEach(row=>{
+        const k=(Array.isArray(row)?row[0]:row.varianSKU||'').toString().trim().toUpperCase().replace(/\s+/g,'');
+        if(!k)return;
+        if(!masterData[k])masterData[k]=[];
+        masterData[k].push({
+          sku:(Array.isArray(row)?row[1]:row.sku)||'',
+          nama:(Array.isArray(row)?row[2]:row.namaBarang)||'',
+          qty:Number(Array.isArray(row)?row[3]:row.qty)||1,
+          barcode:((Array.isArray(row)?row[4]:row.Barcode||row.barcode||'')||'').toString().trim()
+        });
+      });
+    }
+
+    // Filter DB Keluar hari ini, belum selesai
+    const todayStr=new Date().toISOString().split('T')[0];
+    const dbK=d.dbK||[];
+    const todayRows=dbK.filter(r=>{
+      const tgl=r.tanggal||r.Tanggal||'';
+      return tgl===todayStr||tgl.startsWith(todayStr);
+    });
+
+    // Group by resi/noPesanan
+    const groups={};
+    todayRows.forEach(r=>{
+      const key=(r.resi||r.noPesanan||'').toString().trim();
+      if(!key)return;
+      if(!groups[key])groups[key]={
+        id:'PKG-'+key,
+        resi:key,
+        noPesanan:r.noPesanan||key,
+        tanggal:r.tanggal||todayStr,
+        gudang:r.gudang||'',
+        ekspedisi:r.ekspedisi||'',
+        platform:r.platform||'',
+        items:[]
+      };
+      // Cari barcode dari master
+      const skuKey=(r.sku||'').toString().trim().toUpperCase().replace(/\s+/g,'');
+      const masterItems=masterData[skuKey]||[];
+      const barcode=masterItems[0]?.barcode||'';
+      groups[key].items.push({sku:r.sku||'',nama:r.nama||'',qty:Number(r.qty)||1,barcode});
+    });
+
+    // Filter yang belum selesai
+    const selesai=JSON.parse(localStorage.getItem('brm_selesai_ids')||'[]');
+    allMenunggu=Object.values(groups).filter(g=>!selesai.includes(g.id));
+    const sdSelesai=Object.values(groups).filter(g=>selesai.includes(g.id));
+
+    stats.innerHTML=`
+      <span class="badge badge-amber" style="font-size:12px;padding:5px 12px">${allMenunggu.length} Menunggu</span>
+      <span class="badge badge-green" style="font-size:12px;padding:5px 12px">${sdSelesai.length} Selesai Hari Ini</span>
+      <span style="font-size:11px;color:var(--text3);font-family:'DM Mono',monospace;padding:4px 0">Data: ${todayStr}</span>`;
+
+    if(!allMenunggu.length){
+      el.innerHTML=`<div class="empty-state"><div class="empty-icon">📭</div><div class="empty-text">${todayRows.length===0?'Admin belum input pesanan hari ini.':'Semua pesanan hari ini sudah selesai dipack! 🎉'}</div></div>`;
+      // Clear search
+      const si=document.getElementById('search-input');if(si)si.value='';
+      return;
+    }
+
+    // Clear search saat refresh
+    const si=document.getElementById('search-input');if(si)si.value='';
+    renderCards(allMenunggu);
+
+  } catch(e){
+    el.innerHTML=`<div class="empty-state"><div class="empty-icon">❌</div><div class="empty-text">Gagal memuat: ${e.message}<br><br><button class="btn-pack" onclick="loadAntrian()">↻ Coba Lagi</button><br><br><button class="btn-pack" onclick="resetUrl()" style="background:var(--bg3);color:var(--text2);border:1px solid var(--border);margin-top:8px">Ganti URL</button></div></div>`;
+  }
+}
+
+function renderCards(list){
+  const el=document.getElementById('antrian-list');
+  if(!list.length){
+    const q=document.getElementById('search-input')?.value||'';
+    el.innerHTML=`<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-text">${q?'Tidak ada hasil untuk "<b>'+q+'</b>"':'Tidak ada pesanan.'}</div></div>`;
+    return;
+  }
+  el.innerHTML=list.map(a=>{
+    const enc=encodeURIComponent(JSON.stringify(a));
+    const totalQty=a.items.reduce((s,it)=>s+Number(it.qty||1),0);
+    return`<div class="antrian-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <div style="flex:1;min-width:0">
+          <div class="antrian-resi" style="word-break:break-all">${a.resi}</div>
+          <div class="antrian-meta" style="margin-top:3px">${[a.gudang,a.ekspedisi,a.platform].filter(Boolean).join(' · ')}</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:2px">${a.tanggal} · ${totalQty} item</div>
+        </div>
+        <span class="badge badge-amber" style="flex-shrink:0">Menunggu</span>
+      </div>
+      <div class="antrian-items" style="margin-top:8px">${a.items.map(it=>`<span class="antrian-item-chip">${it.sku} ×${it.qty}</span>`).join('')}</div>
+      <button class="btn-pack" onclick="openPackData('${enc}')">📦 Mulai Pack</button>
+    </div>`;}).join('');
+}
+
+function filterAntrian(){
+  const q=(document.getElementById('search-input')?.value||'').trim().toLowerCase();
+  if(!q){renderCards(allMenunggu);return;}
+  const filtered=allMenunggu.filter(a=>
+    (a.resi||'').toLowerCase().includes(q)
+    ||(a.noPesanan||'').toLowerCase().includes(q)
+    ||(a.ekspedisi||'').toLowerCase().includes(q)
+    ||(a.gudang||'').toLowerCase().includes(q)
+    ||(a.platform||'').toLowerCase().includes(q)
+    ||a.items.some(it=>(it.sku||'').toLowerCase().includes(q)||(it.nama||'').toLowerCase().includes(q))
+  );
+  renderCards(filtered);
+}
+
+function resetUrl(){localStorage.removeItem('brm_api_url');apiUrl='';showUrlPrompt();}
+
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-'+id).classList.add('active');
+  window.scrollTo(0,0);
+}
+
+function backToList(){
+  stopCamera();
+  currentPkg=null;
+  packItems=[];
+  showScreen('list');
+  loadAntrian();
+}
+
+function openPackData(enc){
+  try{
+    const pkg=JSON.parse(decodeURIComponent(enc));
+    currentPkg=pkg;
+    packItems=pkg.items.map(it=>({...it,scanned:0}));
+    document.getElementById('pack-resi-title').textContent=pkg.resi;
+    document.getElementById('pack-sub-title').textContent=(pkg.gudang||'')+(pkg.ekspedisi?' · '+pkg.ekspedisi:'');
+    renderPackContent();
+    showScreen('pack');
+  }catch(e){alert('Error: '+e.message);}
+}
+
+function renderPackContent(){
+  const allDone=packItems.every(p=>p.scanned>=p.qty);
+  const el=document.getElementById('pack-content');
+  el.innerHTML=`
+    <div class="cam-section">
+      <div class="cam-box" id="cam-box" style="display:none;position:relative;width:100%;aspect-ratio:4/3;background:#000;max-height:260px;overflow:hidden;border-radius:var(--r)">
+        <div class="cam-finder-wrap" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:10">
+          <div class="cam-finder">
+            <div class="cam-corner tl"></div><div class="cam-corner tr"></div>
+            <div class="cam-corner bl"></div><div class="cam-corner br"></div>
+            <div class="cam-line"></div>
+          </div>
+        </div>
+      </div>
+      <div class="cam-status" id="cam-status">Tap tombol untuk aktifkan kamera</div>
+      <div class="cam-btn-row">
+        <button class="cam-btn start" id="cam-btn" onclick="toggleCam()">📷 Aktifkan Kamera</button>
+      </div>
+    </div>
+    <div class="manual-section">
+      <div class="manual-label">Atau ketik barcode manual</div>
+      <input class="manual-input" id="manual-bc" type="text" placeholder="Ketik barcode lalu Enter..." onkeydown="if(event.key==='Enter'){doManualScan();}" autocomplete="off" autocorrect="off">
+    </div>
+    <div class="pack-alert" id="pack-alert"></div>
+    <div id="items-list">
+      ${packItems.map((p,i)=>renderItemCard(p,i)).join('')}
+    </div>`;
+
+  updateConfirmBtn();
+}
+
+function renderItemCard(p,i){
+  const done=p.scanned>=p.qty;
+  const pct=p.qty>0?Math.min(100,Math.round(p.scanned/p.qty*100)):0;
+  return`<div class="item-card ${done?'done':p.scanned>0?'scanned':''}" id="item-${i}">
+    <div class="item-card-top">
+      <div style="flex:1">
+        <div class="item-sku">${p.sku}</div>
+        <div class="item-name">${p.nama}</div>
+        <div class="item-barcode">${p.barcode?'Barcode: '+p.barcode:'⚠ Belum ada barcode'}</div>
+        ${done?'<div class="item-done-label">✓ Lengkap</div>':''}
+      </div>
+      <div class="item-qty-wrap">
+        <div class="item-qty-num ${done?'green':p.scanned>0?'amber':''}" id="qty-${i}">${p.scanned}</div>
+        <div class="item-qty-target">/ ${p.qty}</div>
+      </div>
+    </div>
+    <div class="item-progress">
+      <div class="item-progress-fill ${done?'green':''}" id="prog-${i}" style="width:${pct}%"></div>
+    </div>
+  </div>`;
+}
+
+function updateItemCard(i){
+  const p=packItems[i];
+  const done=p.scanned>=p.qty;
+  const pct=Math.min(100,Math.round(p.scanned/p.qty*100));
+  const card=document.getElementById('item-'+i);
+  if(card)card.className='item-card '+(done?'done':p.scanned>0?'scanned':'');
+  const qtyEl=document.getElementById('qty-'+i);
+  if(qtyEl){qtyEl.textContent=p.scanned;qtyEl.className='item-qty-num '+(done?'green':p.scanned>0?'amber':'');}
+  const progEl=document.getElementById('prog-'+i);
+  if(progEl){progEl.style.width=pct+'%';if(done)progEl.classList.add('green');}
+  if(done&&card){
+    if(!card.querySelector('.item-done-label')){
+      const nameEl=card.querySelector('.item-name');
+      if(nameEl)nameEl.insertAdjacentHTML('afterend','<div class="item-done-label">✓ Lengkap</div>');
+    }
+    // Scroll ke item berikutnya
+    const next=packItems.findIndex((p2,j)=>j>i&&p2.scanned<p2.qty);
+    if(next>=0)document.getElementById('item-'+next)?.scrollIntoView({behavior:'smooth',block:'center'});
+  }
+  updateConfirmBtn();
+}
+
+function updateConfirmBtn(){
+  const btn=document.getElementById('btn-confirm');
+  if(!btn)return;
+  const allDone=packItems.every(p=>p.scanned>=p.qty);
+  btn.disabled=!allDone;
+  btn.textContent=allDone?'✓ Selesai — Konfirmasi':'Scan semua item dulu...';
+}
+
+// ── BARCODE PROCESSING ────────────────────────────────
+function buildIdx(){
+  // build barcode→index map from packItems
+  const idx={};
+  packItems.forEach((p,i)=>{
+    if(p.barcode){const k=p.barcode.trim().toLowerCase();if(!idx[k])idx[k]=[];idx[k].push(i);}
+    // also allow SKU direct
+    const sk=p.sku.trim().toLowerCase();if(!idx[sk])idx[sk]=[];idx[sk].push(i);
+  });
+  return idx;
+}
+
+function processBarcode(val){
+  if(!val)return;
+  const k=val.trim().toLowerCase();
+  const idx=buildIdx();
+  const matches=idx[k]||[];
+  // deduplicate
+  const unique=[...new Set(matches)];
+  const target=unique.find(i=>packItems[i].scanned<packItems[i].qty);
+
+  if(unique.length===0){
+    beepErr();vibrate([80,40,80]);
+    showAlert('danger','❌ Barcode tidak cocok dengan pesanan ini!');
+    flashInput('err');
+    return;
+  }
+  if(target===undefined){
+    beepErr();vibrate([60]);
+    showAlert('warn','⚠ Semua item dengan barcode ini sudah lengkap!');
+    return;
+  }
+  packItems[target].scanned++;
+  beepOk();vibrate([50]);
+  showAlert('success','✅ '+packItems[target].nama+' ('+packItems[target].scanned+'/'+packItems[target].qty+')');
+  updateItemCard(target);
+
+  const allDone=packItems.every(p=>p.scanned>=p.qty);
+  const status=document.getElementById('cam-status');
+  if(allDone&&status){status.textContent='🎉 Semua item lengkap!';status.className='cam-status ok';}
+}
+
+function doManualScan(){
+  const el=document.getElementById('manual-bc');
+  if(!el)return;
+  const val=el.value.trim();
+  el.value='';
+  if(!val)return;
+  processBarcode(val);
+}
+
+// ── CAMERA ────────────────────────────────────────────
+async function toggleCam(){
+  if(cameraActive){stopCamera();return;}
+  await startCamera();
+}
+
+async function startCamera(){
+  const btn=document.getElementById('cam-btn');
+  const box=document.getElementById('cam-box');
+  const status=document.getElementById('cam-status');
+  if(!btn||!box)return;
+  if(typeof Quagga==='undefined'){showAlert('danger','Library barcode tidak tersedia. Refresh halaman.');return;}
+
+  btn.textContent='⏳ Membuka kamera...';
+  box.style.display='block';
+
+  Quagga.init({
+    inputStream:{
+      name:'Live',
+      type:'LiveStream',
+      target:document.getElementById('cam-box'),
+      constraints:{
+        facingMode:'environment',
+        width:{min:640,ideal:1280,max:1920},
+        height:{min:480,ideal:720,max:1080},
+      },
+      area:{top:'15%',right:'5%',left:'5%',bottom:'15%'},
+    },
+    locator:{patchSize:'medium',halfSample:true},
+    numOfWorkers:2,
+    frequency:10,
+    decoder:{
+      readers:['ean_reader','ean_8_reader','code_128_reader','code_39_reader','upc_reader','upc_e_reader','i2of5_reader'],
+      multiple:false,
+    },
+    locate:true,
+  },function(err){
+    if(err){
+      stopCamera();
+      if(err.name==='NotAllowedError'||String(err).includes('Permission'))
+        showAlert('danger','❌ Izin kamera ditolak. Buka Pengaturan browser → Izin Situs → izinkan kamera.');
+      else
+        showAlert('warn','Tidak bisa buka kamera: '+String(err));
+      return;
+    }
+    Quagga.start();
+    cameraActive=true;
+    btn.textContent='🛑 Matikan Kamera';
+    btn.className='cam-btn stop';
+    if(status){status.textContent='Arahkan ke barcode produk';status.className='cam-status';}
+
+    // Hide video controls from Quagga
+    const video=box.querySelector('video');
+    if(video){video.style.width='100%';video.style.height='100%';video.style.objectFit='cover';}
+    // Hide Quagga canvas overlay
+    const canvases=box.querySelectorAll('canvas');
+    canvases.forEach(c=>{c.style.position='absolute';c.style.top='0';c.style.left='0';c.style.width='100%';c.style.height='100%';c.style.opacity='0';});
+  });
+
+  Quagga.offDetected();
+  Quagga.onDetected(function(result){
+    if(!cameraActive)return;
+    const code=result?.codeResult?.code;
+    if(!code)return;
+    // Confidence filter
+    const err=result?.codeResult?.decodedCodes?.filter(c=>c.error!==undefined).map(c=>c.error);
+    const avgErr=err?.length?err.reduce((a,b)=>a+b,0)/err.length:1;
+    if(avgErr>0.25)return; // terlalu banyak error, skip
+    const now=Date.now();
+    if(code===lastScan&&(now-lastScanTime)<2000)return;
+    lastScan=code;lastScanTime=now;
+    if(status){status.textContent='✓ '+code;status.className='cam-status ok';}
+    vibrate([50]);
+    processBarcode(code);
+  });
+}
+
+function stopCamera(){
+  cameraActive=false;
+  try{Quagga.offDetected();Quagga.stop();}catch(e){}
+  const box=document.getElementById('cam-box');if(box)box.style.display='none';
+  const btn=document.getElementById('cam-btn');
+  if(btn){btn.textContent='📷 Aktifkan Kamera';btn.className='cam-btn start';}
+  const status=document.getElementById('cam-status');
+  if(status){status.textContent='Kamera dimatikan';status.className='cam-status';}
+}
+
+// ── SELESAI ───────────────────────────────────────────
+function selesaiPack(){
+  if(!currentPkg)return;
+  if(!packItems.every(p=>p.scanned>=p.qty)){showAlert('danger','Belum semua item di-scan!');return;}
+  stopCamera();
+  // Tandai sebagai selesai di localStorage
+  const ids=JSON.parse(localStorage.getItem('brm_selesai_ids')||'[]');
+  if(!ids.includes(currentPkg.id))ids.push(currentPkg.id);
+  localStorage.setItem('brm_selesai_ids',JSON.stringify(ids));
+  document.getElementById('done-sub').textContent='Pesanan '+currentPkg.resi+' berhasil dipack oleh '+getPackerName();
+  showScreen('done');
+  vibrate([100,50,100,50,200]);
+}
+
+// ── HELPERS ───────────────────────────────────────────
+function showAlert(type,msg){
+  const el=document.getElementById('pack-alert');if(!el)return;
+  el.className='pack-alert show '+type;el.textContent=msg;
+  clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),3000);
+}
+function flashInput(cls){
+  const el=document.getElementById('manual-bc');if(!el)return;
+  el.classList.add(cls);setTimeout(()=>el.classList.remove(cls),600);
+}
+function beepOk(){try{const ac=new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator();const g=ac.createGain();o.connect(g);g.connect(ac.destination);o.frequency.value=940;g.gain.setValueAtTime(.25,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.12);o.start();o.stop(ac.currentTime+.12);}catch(e){}}
+function beepErr(){try{const ac=new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator();const g=ac.createGain();o.connect(g);g.connect(ac.destination);o.frequency.value=200;g.gain.setValueAtTime(.35,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.4);o.start();o.stop(ac.currentTime+.4);}catch(e){}}
+function vibrate(pat){try{if(navigator.vibrate)navigator.vibrate(pat);}catch(e){}}
+</script>
+</body>
+</html>
